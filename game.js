@@ -22,6 +22,7 @@
   const resumeBtn = document.getElementById("resumeBtn");
   const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const continueBtn = document.getElementById("continueBtn");
+  const winRestartBtn = document.getElementById("winRestartBtn");
   const levelCompleteMenuBtn = document.getElementById("levelCompleteMenuBtn");
   const retryBtn = document.getElementById("retryBtn");
   const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
@@ -1370,6 +1371,7 @@
   resumeBtn.addEventListener("click", togglePause);
   pauseMenuBtn.addEventListener("click", returnToTitle);
   continueBtn.addEventListener("click", continueToNextLevel);
+  winRestartBtn.addEventListener("click", startGame);
   levelCompleteMenuBtn.addEventListener("click", returnToTitle);
   retryBtn.addEventListener("click", startGame);
   gameOverMenuBtn.addEventListener("click", returnToTitle);
