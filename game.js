@@ -8,12 +8,17 @@
   const levelsOverlay = document.getElementById("levelsOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const gameOverSummary = document.getElementById("gameOverSummary");
+  const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
+  const levelCompleteTitle = document.getElementById("levelCompleteTitle");
+  const levelCompleteSummary = document.getElementById("levelCompleteSummary");
 
   const startBtn = document.getElementById("startBtn");
   const instructionsBtn = document.getElementById("instructionsBtn");
   const instructionsBackBtn = document.getElementById("instructionsBackBtn");
   const levelsBtn = document.getElementById("levelsBtn");
   const levelsBackBtn = document.getElementById("levelsBackBtn");
+  const continueBtn = document.getElementById("continueBtn");
+  const levelCompleteMenuBtn = document.getElementById("levelCompleteMenuBtn");
   const retryBtn = document.getElementById("retryBtn");
   const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
   const soundBtn = document.getElementById("soundBtn");
@@ -37,6 +42,7 @@
     INSTRUCTIONS: "INSTRUCTIONS",
     LEVELS: "LEVELS",
     PLAYING: "PLAYING",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
     GAME_OVER: "GAME_OVER",
   });
 
@@ -152,6 +158,7 @@
     soundEnabled: true,
     selectedLevel: 1,
     selectedLevelName: "The Nursery",
+    levelCompleted: false,
     score: 0,
     timeRemaining: 90,
     time: 0,
@@ -206,8 +213,42 @@
     titleOverlay.classList.toggle("hidden", target !== GameState.TITLE);
     instructionsOverlay.classList.toggle("hidden", target !== GameState.INSTRUCTIONS);
     levelsOverlay.classList.toggle("hidden", target !== GameState.LEVELS);
+    levelCompleteOverlay.classList.toggle("hidden", target !== GameState.LEVEL_COMPLETE);
     gameOverOverlay.classList.toggle("hidden", target !== GameState.GAME_OVER);
     menuBtn.classList.toggle("hidden", target !== GameState.PLAYING);
+  }
+
+  function triggerLevelComplete() {
+    if (state.levelCompleted) return;
+    state.levelCompleted = true;
+    state.mode = GameState.LEVEL_COMPLETE;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.nearbyPart = null;
+
+    const bonus = Math.ceil(state.timeRemaining) * 5;
+    state.score += bonus;
+    updateAllHud();
+
+    const isLast = state.selectedLevel >= 3;
+    levelCompleteTitle.textContent = isLast
+      ? "ALL LEVELS COMPLETED!"
+      : `LEVEL ${state.selectedLevel} COMPLETED`;
+    levelCompleteSummary.textContent = `Score: ${state.score} (+${bonus} time bonus)`;
+    continueBtn.textContent = isLast ? "PLAY AGAIN" : `CONTINUE TO LEVEL ${state.selectedLevel + 1}`;
+    hudStatus.textContent = "COMPLETE";
+    showOverlay(GameState.LEVEL_COMPLETE);
+  }
+
+  function continueToNextLevel() {
+    if (state.selectedLevel < 3) {
+      const next = state.selectedLevel + 1;
+      const names = { 1: "The Nursery", 2: "The Attic", 3: "The Basement" };
+      selectLevel(next, names[next]);
+    } else {
+      selectLevel(1, "The Nursery");
+    }
+    startGame();
   }
 
   function triggerGameOver(reason) {
@@ -246,6 +287,7 @@
     state.player.isMoving = false;
     state.enemy = createEnemy(state.selectedLevel);
     state.dollParts = createDollParts();
+    state.levelCompleted = false;
     state.score = 0;
     state.timeRemaining = state.selectedLevel === 1 ? 90 : state.selectedLevel === 2 ? 75 : 60;
     state.nearbyPart = null;
@@ -300,14 +342,12 @@
 
     const collectedCount = state.dollParts.filter((item) => item.collected).length;
     if (collectedCount === state.dollParts.length) {
-      state.score += Math.ceil(state.timeRemaining) * 5;
-      state.collectMessage = `All ${state.dollParts.length} doll parts collected! (+${Math.ceil(state.timeRemaining) * 5} bonus)`;
-      hudStatus.textContent = "COMPLETE";
+      triggerLevelComplete();
     } else {
       state.collectMessage = `Collected: ${part.label} (+100)`;
+      state.collectMessageTimer = 2.4;
+      updateAllHud();
     }
-    updateAllHud();
-    state.collectMessageTimer = 2.4;
   }
 
   function handleKeyDown(event) {
@@ -1228,6 +1268,8 @@
     showOverlay(GameState.LEVELS);
   });
   levelsBackBtn.addEventListener("click", returnToTitle);
+  continueBtn.addEventListener("click", continueToNextLevel);
+  levelCompleteMenuBtn.addEventListener("click", returnToTitle);
   retryBtn.addEventListener("click", startGame);
   gameOverMenuBtn.addEventListener("click", returnToTitle);
   soundBtn.addEventListener("click", toggleSound);
