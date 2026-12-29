@@ -22,6 +22,8 @@
 
   const hudLevel = document.getElementById("hudLevel");
   const hudParts = document.getElementById("hudParts");
+  const hudScore = document.getElementById("hudScore");
+  const hudTime = document.getElementById("hudTime");
   const hudStatus = document.getElementById("hudStatus");
   const selectedLevelLabel = document.getElementById("selectedLevelLabel");
 
@@ -89,6 +91,29 @@
     hudParts.textContent = `PARTS: ${count}/${state.dollParts.length}`;
   }
 
+  function updateScoreHud() {
+    if (!hudScore) return;
+    hudScore.textContent = `SCORE: ${state.score}`;
+  }
+
+  function formatTime(seconds) {
+    const clamped = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateTimeHud() {
+    if (!hudTime) return;
+    hudTime.textContent = `TIME: ${formatTime(state.timeRemaining)}`;
+  }
+
+  function updateAllHud() {
+    updatePartsHud();
+    updateScoreHud();
+    updateTimeHud();
+  }
+
   // Patrol waypoints positioned along clear open pathways
   const patrolPoints = [
     { x: 130, y: 140 },
@@ -125,6 +150,8 @@
     soundEnabled: true,
     selectedLevel: 1,
     selectedLevelName: "The Nursery",
+    score: 0,
+    timeRemaining: 90,
     time: 0,
     lastTimestamp: 0,
     player: {
@@ -181,13 +208,14 @@
     menuBtn.classList.toggle("hidden", target !== GameState.PLAYING);
   }
 
-  function triggerGameOver() {
+  function triggerGameOver(reason) {
     state.mode = GameState.GAME_OVER;
     state.player.vx = 0;
     state.player.vy = 0;
     state.nearbyPart = null;
     const count = state.dollParts.filter((item) => item.collected).length;
-    gameOverSummary.textContent = `The shadow caught you! Doll parts collected: ${count}/${state.dollParts.length}.`;
+    const msg = reason || "The shadow caught you!";
+    gameOverSummary.textContent = `${msg} Parts: ${count}/${state.dollParts.length} | Score: ${state.score}.`;
     hudStatus.textContent = "CAUGHT";
     showOverlay(GameState.GAME_OVER);
     playClickSound();
@@ -216,10 +244,12 @@
     state.player.isMoving = false;
     state.enemy = createEnemy();
     state.dollParts = createDollParts();
+    state.score = 0;
+    state.timeRemaining = state.selectedLevel === 1 ? 90 : state.selectedLevel === 2 ? 75 : 60;
     state.nearbyPart = null;
     state.collectMessage = "";
     state.collectMessageTimer = 0;
-    updatePartsHud();
+    updateAllHud();
     showOverlay(GameState.PLAYING);
     hudStatus.textContent = "ACTIVE";
   }
@@ -263,16 +293,18 @@
 
     part.collected = true;
     state.nearbyPart = null;
+    state.score += 100;
     playClickSound();
-    updatePartsHud();
 
     const collectedCount = state.dollParts.filter((item) => item.collected).length;
     if (collectedCount === state.dollParts.length) {
-      state.collectMessage = `All ${state.dollParts.length} doll parts collected!`;
+      state.score += Math.ceil(state.timeRemaining) * 5;
+      state.collectMessage = `All ${state.dollParts.length} doll parts collected! (+${Math.ceil(state.timeRemaining) * 5} bonus)`;
       hudStatus.textContent = "COMPLETE";
     } else {
-      state.collectMessage = `Collected: ${part.label} (${collectedCount}/${state.dollParts.length})`;
+      state.collectMessage = `Collected: ${part.label} (+100)`;
     }
+    updateAllHud();
     state.collectMessageTimer = 2.4;
   }
 
@@ -470,6 +502,17 @@
     }
 
     if (state.mode !== GameState.PLAYING) return;
+
+    // Update countdown timer immediately
+    const prevSec = Math.ceil(state.timeRemaining);
+    state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+    if (Math.ceil(state.timeRemaining) !== prevSec) {
+      updateTimeHud();
+    }
+    if (state.timeRemaining <= 0) {
+      triggerGameOver("Time ran out before you finished the doll.");
+      return;
+    }
 
     const p = state.player;
     let moveX = 0;
