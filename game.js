@@ -88,7 +88,9 @@
       vy: 0,
       speed: 230,
       radius: 16,
-      facing: 0,
+      dir: "down",
+      walkCycle: 0,
+      isMoving: false,
     },
     dollParts: createDollParts(),
     dust: createDustParticles(30),
@@ -146,6 +148,9 @@
     state.player.y = HEIGHT * 0.54;
     state.player.vx = 0;
     state.player.vy = 0;
+    state.player.dir = "down";
+    state.player.walkCycle = 0;
+    state.player.isMoving = false;
     state.dollParts = createDollParts();
     showOverlay(GameState.PLAYING);
     hudStatus.textContent = "ACTIVE";
@@ -201,6 +206,11 @@
     keys.delete(event.code);
   }
 
+  function clampPlayerToRoom(p) {
+    p.x = Math.max(WALL + p.radius, Math.min(WIDTH - WALL - p.radius, p.x));
+    p.y = Math.max(WALL + p.radius, Math.min(HEIGHT - WALL - p.radius, p.y));
+  }
+
   function resolveCircleRect(circle, rect) {
     const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
     const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
@@ -215,7 +225,16 @@
         circle.x += (dx / dist) * push;
         circle.y += (dy / dist) * push;
       } else {
-        circle.y = rect.y - circle.radius;
+        // Circle center is inside rect: push out along nearest edge
+        const left = Math.abs(circle.x - rect.x);
+        const right = Math.abs(rect.x + rect.w - circle.x);
+        const top = Math.abs(circle.y - rect.y);
+        const bottom = Math.abs(rect.y + rect.h - circle.y);
+        const minEdge = Math.min(left, right, top, bottom);
+        if (minEdge === left) circle.x = rect.x - circle.radius;
+        else if (minEdge === right) circle.x = rect.x + rect.w + circle.radius;
+        else if (minEdge === top) circle.y = rect.y - circle.radius;
+        else circle.y = rect.y + rect.h + circle.radius;
       }
     }
   }
@@ -254,21 +273,32 @@
 
     p.vx = moveX * p.speed;
     p.vy = moveY * p.speed;
+    p.isMoving = moveX !== 0 || moveY !== 0;
+
+    if (p.isMoving) {
+      p.walkCycle += dt * 11;
+      if (Math.abs(moveX) > Math.abs(moveY)) {
+        p.dir = moveX > 0 ? "right" : "left";
+      } else {
+        p.dir = moveY > 0 ? "down" : "up";
+      }
+    } else {
+      // Smoothly return walk cycle toward neutral rest
+      p.walkCycle *= 0.85;
+    }
+
+    // Move along X then resolve, then Y then resolve so player slides cleanly
     p.x += p.vx * dt;
+    for (const obs of obstacles) resolveCircleRect(p, obs);
+    clampPlayerToRoom(p);
+
     p.y += p.vy * dt;
+    for (const obs of obstacles) resolveCircleRect(p, obs);
+    clampPlayerToRoom(p);
 
-    if (moveX !== 0 || moveY !== 0) {
-      p.facing = Math.atan2(moveY, moveX);
-    }
-
-    // Clamp player inside room perimeter walls
-    p.x = Math.max(WALL + p.radius, Math.min(WIDTH - WALL - p.radius, p.x));
-    p.y = Math.max(WALL + p.radius, Math.min(HEIGHT - WALL - p.radius, p.y));
-
-    // Resolve collisions with shelves and broken furniture
-    for (const obs of obstacles) {
-      resolveCircleRect(p, obs);
-    }
+    // Extra relaxation pass so player never gets wedged in tight corners
+    for (const obs of obstacles) resolveCircleRect(p, obs);
+    clampPlayerToRoom(p);
   }
 
   function drawBackground() {
@@ -504,52 +534,119 @@
 
   function drawBrokenDoll() {
     const p = state.player;
-    const isMoving = Math.abs(p.vx) > 1 || Math.abs(p.vy) > 1;
-    const pulse = isMoving ? Math.sin(state.time * 12) * 1.4 : Math.sin(state.time * 2.5) * 0.6;
+    const step = p.isMoving ? Math.sin(p.walkCycle) : 0;
+    const bob = p.isMoving ? Math.abs(Math.sin(p.walkCycle)) * 2.2 : Math.sin(state.time * 2.4) * 0.6;
+    const footSwing = step * 5.5;
+    const armSwing = -step * 4.5;
 
     // Ground shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 5, 17, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 8, 15, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
-    ctx.translate(p.x, p.y + pulse);
-    ctx.rotate(p.facing);
+    ctx.translate(p.x, p.y - bob);
 
-    // Top-down shoulders / crimson dress
+    // Animated stepping feet
+    ctx.fillStyle = "#2b1b21";
+    if (p.dir === "left" || p.dir === "right") {
+      ctx.beginPath();
+      ctx.ellipse(footSwing, 7, 5.5, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(-footSwing, 7, 5.5, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(-6, 7 + footSwing * 0.5, 4, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(6, 7 - footSwing * 0.5, 4, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Swinging porcelain arms
+    ctx.fillStyle = "#eadfd4";
+    if (p.dir === "left" || p.dir === "right") {
+      ctx.beginPath();
+      ctx.ellipse(armSwing, -2, 3.5, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(-13, -3 + armSwing * 0.4, 3.5, 6.5, 0.15, 0, Math.PI * 2);
+      ctx.ellipse(13, -3 - armSwing * 0.4, 3.5, 6.5, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dress / torso
     ctx.fillStyle = "#8a2f3e";
     ctx.beginPath();
-    ctx.ellipse(-2, 0, 11, 15, 0, 0, Math.PI * 2);
+    ctx.moveTo(0, -14);
+    ctx.lineTo(-13, 6);
+    ctx.lineTo(13, 6);
+    ctx.closePath();
     ctx.fill();
 
-    // Porcelain head (top-down)
+    // Collar detail
+    ctx.fillStyle = "#e6dcd0";
+    ctx.beginPath();
+    ctx.ellipse(0, -9, 7, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Porcelain head
     ctx.fillStyle = "#f1e7dc";
     ctx.beginPath();
-    ctx.arc(2, 0, 11.5, 0, Math.PI * 2);
+    ctx.arc(0, -18, 10.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hair cap
-    ctx.fillStyle = "#2b1c22";
-    ctx.beginPath();
-    ctx.arc(-1, 0, 11, Math.PI * 0.55, Math.PI * 1.45);
-    ctx.fill();
+    // Hair & face by 4 directions
+    if (p.dir === "up") {
+      // Back of head (full hair)
+      ctx.fillStyle = "#2b1c22";
+      ctx.beginPath();
+      ctx.arc(0, -18, 10.8, 0, Math.PI * 2);
+      ctx.fill();
+      // Subtle hair bow
+      ctx.fillStyle = "#c94a5a";
+      ctx.beginPath();
+      ctx.arc(-4, -10, 3, 0, Math.PI * 2);
+      ctx.arc(4, -10, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Hair fringe
+      ctx.fillStyle = "#2b1c22";
+      ctx.beginPath();
+      ctx.arc(0, -21, 10.2, Math.PI, Math.PI * 2);
+      ctx.fill();
 
-    // Crack on porcelain head
-    ctx.strokeStyle = "#3a232b";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(4, -9);
-    ctx.lineTo(1, -2);
-    ctx.lineTo(5, 4);
-    ctx.stroke();
+      // Crack on porcelain face
+      ctx.strokeStyle = "#3a232b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(4, -26);
+      ctx.lineTo(1, -20);
+      ctx.lineTo(4, -15);
+      ctx.stroke();
 
-    // Button eyes facing forward
-    ctx.fillStyle = "#1b141c";
-    ctx.beginPath();
-    ctx.arc(9.5, -4, 2, 0, Math.PI * 2);
-    ctx.arc(9.5, 4, 1.5, 0, Math.PI * 2);
-    ctx.fill();
+      // Button eyes positioned by direction
+      const eyeX = p.dir === "left" ? -3.5 : p.dir === "right" ? 3.5 : 0;
+      ctx.fillStyle = "#1b141c";
+      if (p.dir === "down") {
+        ctx.beginPath();
+        ctx.arc(-3.5, -17.5, 2, 0, Math.PI * 2);
+        ctx.arc(3.5, -17.5, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(eyeX, -17.5, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Stitched mouth
+      ctx.strokeStyle = "#3a232b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(eyeX - 2.5, -12.5);
+      ctx.lineTo(eyeX + 2.5, -12.5);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
