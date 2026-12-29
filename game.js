@@ -183,12 +183,23 @@
 
   function handleKeyDown(event) {
     const code = event.code;
+    const isMoveKey =
+      code === "ArrowUp" ||
+      code === "ArrowDown" ||
+      code === "ArrowLeft" ||
+      code === "ArrowRight" ||
+      code === "KeyW" ||
+      code === "KeyA" ||
+      code === "KeyS" ||
+      code === "KeyD";
+
     if (
       code === "ArrowUp" ||
       code === "ArrowDown" ||
       code === "ArrowLeft" ||
       code === "ArrowRight" ||
-      code === "Space"
+      code === "Space" ||
+      (isMoveKey && state.mode === GameState.PLAYING && !event.ctrlKey && !event.metaKey && !event.altKey)
     ) {
       event.preventDefault();
     }
@@ -204,6 +215,10 @@
 
   function handleKeyUp(event) {
     keys.delete(event.code);
+  }
+
+  function handleWindowBlur() {
+    keys.clear();
   }
 
   function clampPlayerToRoom(p) {
@@ -271,9 +286,17 @@
       moveY *= inv;
     }
 
-    p.vx = moveX * p.speed;
-    p.vy = moveY * p.speed;
-    p.isMoving = moveX !== 0 || moveY !== 0;
+    const targetVx = moveX * p.speed;
+    const targetVy = moveY * p.speed;
+    const accel = moveX !== 0 || moveY !== 0 ? 18 : 14;
+    const blend = 1 - Math.exp(-accel * dt);
+    p.vx += (targetVx - p.vx) * blend;
+    p.vy += (targetVy - p.vy) * blend;
+
+    if (Math.abs(p.vx) < 1 && moveX === 0) p.vx = 0;
+    if (Math.abs(p.vy) < 1 && moveY === 0) p.vy = 0;
+
+    p.isMoving = moveX !== 0 || moveY !== 0 || Math.hypot(p.vx, p.vy) > 12;
 
     if (p.isMoving) {
       p.walkCycle += dt * 11;
@@ -708,6 +731,7 @@
 
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  window.addEventListener("blur", handleWindowBlur);
 
   requestAnimationFrame(loop);
 })();
