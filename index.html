@@ -19,6 +19,7 @@
           <span class="hud-level" id="hudTime">TIME: 01:30</span>
           <span class="hud-level" id="hudLevel">LVL 1: NURSERY</span>
           <span class="hud-status" id="hudStatus">READY</span>
+          <button id="pauseBtn" class="hud-btn hidden" type="button">PAUSE</button>
           <button id="menuBtn" class="hud-btn hidden" type="button">MENU</button>
         </div>
       </header>
@@ -77,6 +78,19 @@
             </button>
           </div>
           <button id="levelsBackBtn" class="btn-primary" type="button">CONFIRM</button>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section class="overlay hidden" id="pauseOverlay">
+        <div class="overlay-card modal-card">
+          <p class="eyebrow">G0249 &bull; PAUSED</p>
+          <h2>GAME PAUSED</h2>
+          <p class="tagline">Timer is paused. Press <kbd>P</kbd> or Resume to continue.</p>
+          <div class="menu-buttons">
+            <button id="resumeBtn" class="btn-primary" type="button">RESUME</button>
+            <button id="pauseMenuBtn" class="btn-secondary" type="button">MAIN MENU</button>
+          </div>
         </div>
       </section>
 

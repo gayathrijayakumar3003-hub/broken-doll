@@ -8,6 +8,7 @@
   const levelsOverlay = document.getElementById("levelsOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const gameOverSummary = document.getElementById("gameOverSummary");
+  const pauseOverlay = document.getElementById("pauseOverlay");
   const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
   const levelCompleteTitle = document.getElementById("levelCompleteTitle");
   const levelCompleteSummary = document.getElementById("levelCompleteSummary");
@@ -17,6 +18,9 @@
   const instructionsBackBtn = document.getElementById("instructionsBackBtn");
   const levelsBtn = document.getElementById("levelsBtn");
   const levelsBackBtn = document.getElementById("levelsBackBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const continueBtn = document.getElementById("continueBtn");
   const levelCompleteMenuBtn = document.getElementById("levelCompleteMenuBtn");
   const retryBtn = document.getElementById("retryBtn");
@@ -42,6 +46,7 @@
     INSTRUCTIONS: "INSTRUCTIONS",
     LEVELS: "LEVELS",
     PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
     GAME_OVER: "GAME_OVER",
   });
@@ -259,9 +264,25 @@
     titleOverlay.classList.toggle("hidden", target !== GameState.TITLE);
     instructionsOverlay.classList.toggle("hidden", target !== GameState.INSTRUCTIONS);
     levelsOverlay.classList.toggle("hidden", target !== GameState.LEVELS);
+    pauseOverlay.classList.toggle("hidden", target !== GameState.PAUSED);
     levelCompleteOverlay.classList.toggle("hidden", target !== GameState.LEVEL_COMPLETE);
     gameOverOverlay.classList.toggle("hidden", target !== GameState.GAME_OVER);
+    pauseBtn.classList.toggle("hidden", target !== GameState.PLAYING);
     menuBtn.classList.toggle("hidden", target !== GameState.PLAYING);
+  }
+
+  function togglePause() {
+    if (state.mode === GameState.PLAYING) {
+      playClickSound();
+      state.mode = GameState.PAUSED;
+      hudStatus.textContent = "PAUSED";
+      showOverlay(GameState.PAUSED);
+    } else if (state.mode === GameState.PAUSED) {
+      playClickSound();
+      state.mode = GameState.PLAYING;
+      hudStatus.textContent = state.enemy.mode === "CHASE" ? "DANGER!" : "ACTIVE";
+      showOverlay(GameState.PLAYING);
+    }
   }
 
   function triggerLevelComplete() {
@@ -426,6 +447,13 @@
 
     if (state.mode === GameState.TITLE && (code === "Enter" || code === "Space")) {
       startGame();
+    } else if (
+      (state.mode === GameState.PLAYING || state.mode === GameState.PAUSED) &&
+      code === "KeyP" &&
+      !event.repeat
+    ) {
+      event.preventDefault();
+      togglePause();
     } else if (state.mode === GameState.PLAYING && code === "KeyE" && !event.repeat) {
       event.preventDefault();
       collectNearbyPart();
@@ -1319,6 +1347,9 @@
     showOverlay(GameState.LEVELS);
   });
   levelsBackBtn.addEventListener("click", returnToTitle);
+  pauseBtn.addEventListener("click", togglePause);
+  resumeBtn.addEventListener("click", togglePause);
+  pauseMenuBtn.addEventListener("click", returnToTitle);
   continueBtn.addEventListener("click", continueToNextLevel);
   levelCompleteMenuBtn.addEventListener("click", returnToTitle);
   retryBtn.addEventListener("click", startGame);
