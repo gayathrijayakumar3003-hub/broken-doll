@@ -464,9 +464,6 @@
     ) {
       event.preventDefault();
       togglePause();
-    } else if (state.mode === GameState.PLAYING && code === "KeyE" && !event.repeat) {
-      event.preventDefault();
-      collectNearbyPart();
     } else if (code === "Escape" && state.mode !== GameState.TITLE) {
       returnToTitle();
     }
@@ -719,18 +716,16 @@
       state.collectMessageTimer = Math.max(0, state.collectMessageTimer - dt);
     }
 
-    // Find closest uncollected doll part within interaction range
-    let closest = null;
-    let closestDist = INTERACT_RADIUS;
+    // Automatically collect any uncollected doll part when player walks close
     for (const part of state.dollParts) {
       if (part.collected) continue;
       const dist = Math.hypot(p.x - part.x, p.y - part.y);
-      if (dist <= closestDist) {
-        closestDist = dist;
-        closest = part;
+      if (dist <= p.radius + 20) {
+        state.nearbyPart = part;
+        collectNearbyPart();
+        break;
       }
     }
-    state.nearbyPart = closest;
 
     updateEnemy(dt);
   }
@@ -928,15 +923,28 @@
       const pulse = 0.78 + Math.sin(state.time * 3.6 + part.x * 0.04) * 0.22;
       const bob = Math.sin(state.time * 2.8 + part.y * 0.03) * 1.8;
 
-      // Highlight aura
-      const glow = ctx.createRadialGradient(part.x, part.y, 2, part.x, part.y, 28);
-      glow.addColorStop(0, `rgba(241, 231, 220, ${(0.45 * pulse).toFixed(2)})`);
-      glow.addColorStop(0.55, `rgba(201, 74, 90, ${(0.28 * pulse).toFixed(2)})`);
+      // Bright pulsing highlight aura so doll parts stand out clearly
+      const glow = ctx.createRadialGradient(part.x, part.y, 2, part.x, part.y, 38);
+      glow.addColorStop(0, `rgba(255, 242, 185, ${(0.72 * pulse).toFixed(2)})`);
+      glow.addColorStop(0.5, `rgba(235, 90, 110, ${(0.42 * pulse).toFixed(2)})`);
       glow.addColorStop(1, "rgba(201, 74, 90, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(part.x, part.y, 28, 0, Math.PI * 2);
+      ctx.arc(part.x, part.y, 38, 0, Math.PI * 2);
       ctx.fill();
+
+      // Rotating crisp highlight ring
+      ctx.save();
+      ctx.translate(part.x, part.y);
+      ctx.rotate(state.time * 1.2);
+      ctx.strokeStyle = `rgba(255, 232, 160, ${(0.65 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 20 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
 
       ctx.save();
       ctx.translate(part.x, part.y + bob);
@@ -1325,7 +1333,7 @@
 
     const tip =
       collected === 0
-        ? "TIP: Move with WASD / Arrows  •  Approach a glowing part & press E to collect  •  Avoid the shadow"
+        ? "TIP: Move with WASD / Arrows  •  Walk over glowing parts to collect  •  Avoid the shadow"
         : `TIP: Great! Find the remaining ${state.dollParts.length - collected} doll parts before time runs out.`;
 
     ctx.save();
