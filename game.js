@@ -48,23 +48,58 @@
 
   const keys = new Set();
 
-  // Solid top-down obstacles (walls, shelves, broken furniture)
-  const obstacles = [
-    // Upper-left shelf
+  // Solid top-down obstacles per level
+  const level1Obstacles = [
     { x: 90, y: 40, w: 170, h: 46, type: "shelf", label: "shelf" },
-    // Upper-right broken dresser/shelf
     { x: 700, y: 40, w: 170, h: 46, type: "shelf", label: "dresser" },
-    // Center-left overturned table
     { x: 185, y: 195, w: 135, h: 68, type: "table", angle: -0.06 },
-    // Center-right broken crib / bed frame
     { x: 635, y: 180, w: 145, h: 90, type: "crib" },
-    // Lower-left broken chair cluster
     { x: 155, y: 375, w: 62, h: 56, type: "chair" },
-    // Lower-center cracked crate / cabinet
     { x: 420, y: 350, w: 120, h: 54, type: "cabinet" },
-    // Lower-right shelf unit
     { x: 720, y: 370, w: 140, h: 48, type: "shelf" },
   ];
+
+  function createLevel2Obstacles() {
+    return [
+      // Attic rafters / central pillars forming narrow horror pathways
+      { x: 250, y: 110, w: 56, h: 145, type: "shelf" },
+      { x: 654, y: 110, w: 56, h: 145, type: "shelf" },
+      { x: 250, y: 340, w: 56, h: 120, type: "cabinet" },
+      { x: 654, y: 340, w: 56, h: 120, type: "cabinet" },
+      // Movable / shifting obstacles on clear tracks
+      {
+        x: 415, y: 165, w: 130, h: 44, type: "table",
+        movable: true, axis: "x", base: 415, amp: 85, speed: 1.05, phase: 0,
+      },
+      {
+        x: 415, y: 325, w: 130, h: 44, type: "crib",
+        movable: true, axis: "x", base: 415, amp: 85, speed: 1.05, phase: Math.PI,
+      },
+      {
+        x: 115, y: 245, w: 46, h: 92, type: "chair",
+        movable: true, axis: "y", base: 245, amp: 65, speed: 1.2, phase: 0.6,
+      },
+      {
+        x: 799, y: 245, w: 46, h: 92, type: "chair",
+        movable: true, axis: "y", base: 245, amp: 65, speed: 1.2, phase: 3.7,
+      },
+    ];
+  }
+
+  let obstacles = level1Obstacles;
+
+  function loadLevelObstacles(level) {
+    obstacles = level === 2 ? createLevel2Obstacles() : level1Obstacles;
+  }
+
+  function updateMovableObstacles() {
+    for (const obs of obstacles) {
+      if (!obs.movable) continue;
+      const offset = Math.sin(state.time * obs.speed + obs.phase) * obs.amp;
+      if (obs.axis === "x") obs.x = obs.base + offset;
+      else obs.y = obs.base + offset;
+    }
+  }
 
   // Non-blocking decorative scattered objects (keep pathways clear)
   const debris = [
@@ -79,7 +114,18 @@
     { x: 525, y: 455, type: "book", rot: 0.15 },
   ];
 
-  function createDollParts() {
+  function createDollParts(level = 1) {
+    if (level === 2) {
+      return [
+        { id: "head", label: "Porcelain Head", x: 125, y: 110, collected: false },
+        { id: "left_arm", label: "Left Arm", x: 835, y: 110, collected: false },
+        { id: "right_arm", label: "Right Arm", x: 125, y: 455, collected: false },
+        { id: "left_leg", label: "Left Leg", x: 835, y: 455, collected: false },
+        { id: "right_leg", label: "Right Leg", x: 480, y: 96, collected: false },
+        { id: "torso", label: "Torso", x: 480, y: 450, collected: false },
+        { id: "button_eye", label: "Button Eye", x: 365, y: 265, collected: false },
+      ];
+    }
     return [
       { id: "head", label: "Porcelain Head", x: 130, y: 135, collected: false },
       { id: "left_arm", label: "Left Arm", x: 825, y: 130, collected: false },
@@ -285,8 +331,9 @@
     state.player.dir = "down";
     state.player.walkCycle = 0;
     state.player.isMoving = false;
+    loadLevelObstacles(state.selectedLevel);
     state.enemy = createEnemy(state.selectedLevel);
-    state.dollParts = createDollParts();
+    state.dollParts = createDollParts(state.selectedLevel);
     state.levelCompleted = false;
     state.score = 0;
     state.timeRemaining = state.selectedLevel === 1 ? 90 : state.selectedLevel === 2 ? 75 : 60;
@@ -325,6 +372,8 @@
 
   function collectNearbyPart() {
     if (state.mode !== GameState.PLAYING) return;
+
+    updateMovableObstacles();
     const part = state.nearbyPart;
     if (!part || part.collected) return;
 
@@ -544,6 +593,8 @@
     }
 
     if (state.mode !== GameState.PLAYING) return;
+
+    updateMovableObstacles();
 
     // Update countdown timer immediately
     const prevSec = Math.ceil(state.timeRemaining);
