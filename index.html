@@ -13,15 +13,67 @@
 
       <header class="hud" id="hud">
         <span class="hud-title">G0249 // BROKEN DOLL</span>
-        <span class="hud-status" id="hudStatus">READY</span>
+        <div class="hud-right">
+          <span class="hud-level" id="hudLevel">LVL 1: NURSERY</span>
+          <span class="hud-status" id="hudStatus">READY</span>
+          <button id="menuBtn" class="hud-btn hidden" type="button">MENU</button>
+        </div>
       </header>
 
+      <!-- Start Screen Overlay -->
       <section class="overlay" id="titleOverlay">
-        <div class="overlay-card">
-          <p class="eyebrow">G0249 &bull; PHASE 1</p>
-          <h1>BROKEN DOLL</h1>
-          <p class="subtitle">Move with <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd></p>
-          <button id="startBtn" class="btn-primary" type="button">PLAY</button>
+        <div class="overlay-card start-card">
+          <p class="eyebrow">G0249 &bull; ENTER IF YOU DARE</p>
+          <h1 class="horror-title" data-text="BROKEN DOLL">BROKEN DOLL</h1>
+          <p class="tagline" id="selectedLevelLabel">Selected: Level 1 &mdash; The Nursery</p>
+
+          <div class="menu-buttons">
+            <button id="startBtn" class="btn-primary" type="button">PLAY</button>
+            <button id="instructionsBtn" class="btn-secondary" type="button">INSTRUCTIONS</button>
+            <button id="levelsBtn" class="btn-secondary" type="button">LEVEL SELECT</button>
+            <button id="soundBtn" class="btn-secondary" type="button" aria-pressed="true">SOUND: ON</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Instructions Overlay -->
+      <section class="overlay hidden" id="instructionsOverlay">
+        <div class="overlay-card modal-card">
+          <p class="eyebrow">HOW TO SURVIVE</p>
+          <h2>INSTRUCTIONS</h2>
+          <ul class="instructions-list">
+            <li><kbd>WASD</kbd> / <kbd>Arrow Keys</kbd> &mdash; Move the Broken Doll</li>
+            <li><kbd>Enter</kbd> / <kbd>Space</kbd> &mdash; Start from the title screen</li>
+            <li><kbd>Esc</kbd> &mdash; Return to the start screen</li>
+            <li>Avoid the shadows, keep moving, and choose your haunted level before you play.</li>
+          </ul>
+          <button id="instructionsBackBtn" class="btn-primary" type="button">BACK</button>
+        </div>
+      </section>
+
+      <!-- Level Select Overlay -->
+      <section class="overlay hidden" id="levelsOverlay">
+        <div class="overlay-card modal-card">
+          <p class="eyebrow">CHOOSE YOUR NIGHTMARE</p>
+          <h2>LEVEL SELECT</h2>
+          <div class="level-grid" id="levelGrid">
+            <button class="level-card active" type="button" data-level="1" data-name="The Nursery">
+              <span class="level-num">01</span>
+              <span class="level-name">The Nursery</span>
+              <span class="level-diff">Normal</span>
+            </button>
+            <button class="level-card" type="button" data-level="2" data-name="The Attic">
+              <span class="level-num">02</span>
+              <span class="level-name">The Attic</span>
+              <span class="level-diff">Eerie</span>
+            </button>
+            <button class="level-card" type="button" data-level="3" data-name="The Basement">
+              <span class="level-num">03</span>
+              <span class="level-name">The Basement</span>
+              <span class="level-diff">Dread</span>
+            </button>
+          </div>
+          <button id="levelsBackBtn" class="btn-primary" type="button">CONFIRM</button>
         </div>
       </section>
     </div>

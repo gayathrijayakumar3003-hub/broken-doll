@@ -4,8 +4,21 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const titleOverlay = document.getElementById("titleOverlay");
+  const instructionsOverlay = document.getElementById("instructionsOverlay");
+  const levelsOverlay = document.getElementById("levelsOverlay");
+
   const startBtn = document.getElementById("startBtn");
+  const instructionsBtn = document.getElementById("instructionsBtn");
+  const instructionsBackBtn = document.getElementById("instructionsBackBtn");
+  const levelsBtn = document.getElementById("levelsBtn");
+  const levelsBackBtn = document.getElementById("levelsBackBtn");
+  const soundBtn = document.getElementById("soundBtn");
+  const menuBtn = document.getElementById("menuBtn");
+  const levelCards = document.querySelectorAll(".level-card");
+
+  const hudLevel = document.getElementById("hudLevel");
   const hudStatus = document.getElementById("hudStatus");
+  const selectedLevelLabel = document.getElementById("selectedLevelLabel");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
@@ -13,6 +26,8 @@
 
   const GameState = Object.freeze({
     TITLE: "TITLE",
+    INSTRUCTIONS: "INSTRUCTIONS",
+    LEVELS: "LEVELS",
     PLAYING: "PLAYING",
   });
 
@@ -20,6 +35,9 @@
 
   const state = {
     mode: GameState.TITLE,
+    soundEnabled: true,
+    selectedLevel: 1,
+    selectedLevelName: "The Nursery",
     time: 0,
     lastTimestamp: 0,
     player: {
@@ -34,6 +52,40 @@
     dust: createDustParticles(28),
   };
 
+  let audioCtx = null;
+
+  function playClickSound() {
+    if (!state.soundEnabled) return;
+    try {
+      if (!audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        audioCtx = new AudioCtx();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(75, audioCtx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.09);
+    } catch {
+      // Ignore audio errors on restricted environments
+    }
+  }
+
+  function showOverlay(target) {
+    titleOverlay.classList.toggle("hidden", target !== GameState.TITLE);
+    instructionsOverlay.classList.toggle("hidden", target !== GameState.INSTRUCTIONS);
+    levelsOverlay.classList.toggle("hidden", target !== GameState.LEVELS);
+    menuBtn.classList.toggle("hidden", target !== GameState.PLAYING);
+  }
+
   function createDustParticles(count) {
     return Array.from({ length: count }, () => ({
       x: Math.random() * WIDTH,
@@ -46,13 +98,39 @@
   }
 
   function startGame() {
+    playClickSound();
     state.mode = GameState.PLAYING;
     state.player.x = WIDTH * 0.5;
     state.player.y = FLOOR_Y;
     state.player.vx = 0;
     state.player.vy = 0;
-    titleOverlay.classList.add("hidden");
+    showOverlay(GameState.PLAYING);
     hudStatus.textContent = "ACTIVE";
+  }
+
+  function returnToTitle() {
+    playClickSound();
+    state.mode = GameState.TITLE;
+    showOverlay(GameState.TITLE);
+    hudStatus.textContent = "READY";
+  }
+
+  function toggleSound() {
+    state.soundEnabled = !state.soundEnabled;
+    soundBtn.textContent = state.soundEnabled ? "SOUND: ON" : "SOUND: OFF";
+    soundBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+    if (state.soundEnabled) playClickSound();
+  }
+
+  function selectLevel(levelNum, levelName) {
+    playClickSound();
+    state.selectedLevel = levelNum;
+    state.selectedLevelName = levelName;
+    hudLevel.textContent = `LVL ${levelNum}: ${levelName.replace(/^The\s+/i, "").toUpperCase()}`;
+    selectedLevelLabel.innerHTML = `Selected: Level ${levelNum} &mdash; ${levelName}`;
+    levelCards.forEach((card) => {
+      card.classList.toggle("active", Number(card.dataset.level) === levelNum);
+    });
   }
 
   function handleKeyDown(event) {
@@ -71,6 +149,8 @@
 
     if (state.mode === GameState.TITLE && (code === "Enter" || code === "Space")) {
       startGame();
+    } else if (code === "Escape" && state.mode !== GameState.TITLE) {
+      returnToTitle();
     }
   }
 
@@ -307,6 +387,26 @@
   }
 
   startBtn.addEventListener("click", startGame);
+  instructionsBtn.addEventListener("click", () => {
+    playClickSound();
+    state.mode = GameState.INSTRUCTIONS;
+    showOverlay(GameState.INSTRUCTIONS);
+  });
+  instructionsBackBtn.addEventListener("click", returnToTitle);
+  levelsBtn.addEventListener("click", () => {
+    playClickSound();
+    state.mode = GameState.LEVELS;
+    showOverlay(GameState.LEVELS);
+  });
+  levelsBackBtn.addEventListener("click", returnToTitle);
+  soundBtn.addEventListener("click", toggleSound);
+  menuBtn.addEventListener("click", returnToTitle);
+  levelCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      selectLevel(Number(card.dataset.level), card.dataset.name);
+    });
+  });
+
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
 
