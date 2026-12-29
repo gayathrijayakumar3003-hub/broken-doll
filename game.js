@@ -102,6 +102,9 @@
       isMoving: false,
     },
     dollParts: createDollParts(),
+    nearbyPart: null,
+    collectMessage: "",
+    collectMessageTimer: 0,
     dust: createDustParticles(30),
   };
 
@@ -161,6 +164,9 @@
     state.player.walkCycle = 0;
     state.player.isMoving = false;
     state.dollParts = createDollParts();
+    state.nearbyPart = null;
+    state.collectMessage = "";
+    state.collectMessageTimer = 0;
     updatePartsHud();
     showOverlay(GameState.PLAYING);
     hudStatus.textContent = "ACTIVE";
@@ -191,6 +197,26 @@
     });
   }
 
+  function collectNearbyPart() {
+    if (state.mode !== GameState.PLAYING) return;
+    const part = state.nearbyPart;
+    if (!part || part.collected) return;
+
+    part.collected = true;
+    state.nearbyPart = null;
+    playClickSound();
+    updatePartsHud();
+
+    const collectedCount = state.dollParts.filter((item) => item.collected).length;
+    if (collectedCount === state.dollParts.length) {
+      state.collectMessage = `All ${state.dollParts.length} doll parts collected!`;
+      hudStatus.textContent = "COMPLETE";
+    } else {
+      state.collectMessage = `Collected: ${part.label} (${collectedCount}/${state.dollParts.length})`;
+    }
+    state.collectMessageTimer = 2.4;
+  }
+
   function handleKeyDown(event) {
     const code = event.code;
     const isMoveKey =
@@ -218,6 +244,9 @@
 
     if (state.mode === GameState.TITLE && (code === "Enter" || code === "Space")) {
       startGame();
+    } else if (state.mode === GameState.PLAYING && code === "KeyE" && !event.repeat) {
+      event.preventDefault();
+      collectNearbyPart();
     } else if (code === "Escape" && state.mode !== GameState.TITLE) {
       returnToTitle();
     }
@@ -333,16 +362,23 @@
     for (const obs of obstacles) resolveCircleRect(p, obs);
     clampPlayerToRoom(p);
 
-    // Collect nearby doll parts
+    // Update collection message timer
+    if (state.collectMessageTimer > 0) {
+      state.collectMessageTimer = Math.max(0, state.collectMessageTimer - dt);
+    }
+
+    // Find closest uncollected doll part within interaction range
+    let closest = null;
+    let closestDist = 56;
     for (const part of state.dollParts) {
       if (part.collected) continue;
       const dist = Math.hypot(p.x - part.x, p.y - part.y);
-      if (dist < p.radius + 18) {
-        part.collected = true;
-        playClickSound();
-        updatePartsHud();
+      if (dist < closestDist) {
+        closestDist = dist;
+        closest = part;
       }
     }
+    state.nearbyPart = closest;
   }
 
   function drawBackground() {
@@ -643,14 +679,55 @@
 
       ctx.restore();
 
-      // Subtle label beneath uncollected part when player is reasonably close
+      // Label & [E] Collect prompt when player is nearby
       const dist = Math.hypot(state.player.x - part.x, state.player.y - part.y);
-      if (dist < 130) {
+      if (state.nearbyPart === part && state.mode === GameState.PLAYING) {
+        ctx.fillStyle = "rgba(18, 12, 20, 0.85)";
+        ctx.strokeStyle = "#c94a5a";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(part.x - 42, part.y - 40, 84, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#f1e7dc";
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("[E] Collect", part.x, part.y - 26);
+
+        ctx.fillStyle = "rgba(241, 231, 220, 0.92)";
+        ctx.font = "600 10px Segoe UI, sans-serif";
+        ctx.fillText(part.label, part.x, part.y + 24);
+      } else if (dist < 130) {
         ctx.fillStyle = "rgba(241, 231, 220, 0.88)";
         ctx.font = "600 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(part.label, part.x, part.y + 24);
       }
+    }
+
+    // Collection toast message banner
+    if (state.collectMessageTimer > 0 && state.collectMessage) {
+      const alpha = Math.min(1, state.collectMessageTimer * 1.6);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const boxW = 320;
+      const boxH = 34;
+      const boxX = (WIDTH - boxW) * 0.5;
+      const boxY = HEIGHT - 76;
+      ctx.fillStyle = "rgba(18, 12, 20, 0.92)";
+      ctx.strokeStyle = "#c94a5a";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f1e7dc";
+      ctx.font = "700 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.collectMessage, WIDTH * 0.5, boxY + 21);
+      ctx.restore();
     }
   }
 
