@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0249 - Broken Doll</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-wrapper">
+    <div class="canvas-frame">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="G0249 Broken Doll Game Canvas"></canvas>
+
+      <header class="hud" id="hud">
+        <span class="hud-title">G0249 // BROKEN DOLL</span>
+        <span class="hud-status" id="hudStatus">READY</span>
+      </header>
+
+      <section class="overlay" id="titleOverlay">
+        <div class="overlay-card">
+          <p class="eyebrow">G0249 &bull; PHASE 1</p>
+          <h1>BROKEN DOLL</h1>
+          <p class="subtitle">Move with <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd></p>
+          <button id="startBtn" class="btn-primary" type="button">PLAY</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
