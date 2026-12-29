@@ -405,8 +405,6 @@
 
   function collectNearbyPart() {
     if (state.mode !== GameState.PLAYING) return;
-
-    updateMovableObstacles();
     const part = state.nearbyPart;
     if (!part || part.collected) return;
 
