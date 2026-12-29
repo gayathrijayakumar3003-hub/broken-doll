@@ -6,12 +6,16 @@
   const titleOverlay = document.getElementById("titleOverlay");
   const instructionsOverlay = document.getElementById("instructionsOverlay");
   const levelsOverlay = document.getElementById("levelsOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const gameOverSummary = document.getElementById("gameOverSummary");
 
   const startBtn = document.getElementById("startBtn");
   const instructionsBtn = document.getElementById("instructionsBtn");
   const instructionsBackBtn = document.getElementById("instructionsBackBtn");
   const levelsBtn = document.getElementById("levelsBtn");
   const levelsBackBtn = document.getElementById("levelsBackBtn");
+  const retryBtn = document.getElementById("retryBtn");
+  const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
   const soundBtn = document.getElementById("soundBtn");
   const menuBtn = document.getElementById("menuBtn");
   const levelCards = document.querySelectorAll(".level-card");
@@ -31,6 +35,7 @@
     INSTRUCTIONS: "INSTRUCTIONS",
     LEVELS: "LEVELS",
     PLAYING: "PLAYING",
+    GAME_OVER: "GAME_OVER",
   });
 
   const keys = new Set();
@@ -172,7 +177,20 @@
     titleOverlay.classList.toggle("hidden", target !== GameState.TITLE);
     instructionsOverlay.classList.toggle("hidden", target !== GameState.INSTRUCTIONS);
     levelsOverlay.classList.toggle("hidden", target !== GameState.LEVELS);
+    gameOverOverlay.classList.toggle("hidden", target !== GameState.GAME_OVER);
     menuBtn.classList.toggle("hidden", target !== GameState.PLAYING);
+  }
+
+  function triggerGameOver() {
+    state.mode = GameState.GAME_OVER;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.nearbyPart = null;
+    const count = state.dollParts.filter((item) => item.collected).length;
+    gameOverSummary.textContent = `The shadow caught you! Doll parts collected: ${count}/${state.dollParts.length}.`;
+    hudStatus.textContent = "CAUGHT";
+    showOverlay(GameState.GAME_OVER);
+    playClickSound();
   }
 
   function createDustParticles(count) {
@@ -334,6 +352,42 @@
     }
   }
 
+  function segmentIntersectsRect(x1, y1, x2, y2, rect) {
+    // Liang-Barsky line segment vs AABB intersection
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    let t0 = 0;
+    let t1 = 1;
+    const checks = [
+      [-dx, x1 - rect.x],
+      [dx, rect.x + rect.w - x1],
+      [-dy, y1 - rect.y],
+      [dy, rect.y + rect.h - y1],
+    ];
+    for (const [p, q] of checks) {
+      if (p === 0) {
+        if (q < 0) return false;
+      } else {
+        const r = q / p;
+        if (p < 0) {
+          if (r > t1) return false;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return false;
+          if (r < t1) t1 = r;
+        }
+      }
+    }
+    return t0 <= t1;
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2) {
+    for (const obs of obstacles) {
+      if (segmentIntersectsRect(x1, y1, x2, y2, obs)) return false;
+    }
+    return true;
+  }
+
   function updateEnemy(dt) {
     const e = state.enemy;
     const p = state.player;
@@ -343,12 +397,13 @@
     const dxP = p.x - e.x;
     const dyP = p.y - e.y;
     const distP = Math.hypot(dxP, dyP);
+    const canSeePlayer = hasLineOfSight(e.x, e.y, p.x, p.y);
 
-    // Detect player when nearby, drop chase if player escapes
-    if (e.mode === "PATROL" && distP < e.detectRadius) {
+    // Detect player only when nearby AND with clear line of sight (no detection through walls/furniture)
+    if (e.mode === "PATROL" && distP < e.detectRadius && canSeePlayer) {
       e.mode = "CHASE";
       hudStatus.textContent = "DANGER!";
-    } else if (e.mode === "CHASE" && distP > e.loseRadius) {
+    } else if (e.mode === "CHASE" && (distP > e.loseRadius || !canSeePlayer)) {
       e.mode = "PATROL";
       const count = state.dollParts.filter((item) => item.collected).length;
       hudStatus.textContent = count === state.dollParts.length ? "COMPLETE" : "ACTIVE";
@@ -393,20 +448,9 @@
     for (const obs of obstacles) resolveCircleRect(e, obs);
     clampPlayerToRoom(e);
 
-    // Fair catch check: knock player back to safe center with brief cooldown
-    if (distP < e.radius + p.radius - 2 && e.hitCooldown <= 0) {
-      e.hitCooldown = 2.0;
-      p.x = WIDTH * 0.5;
-      p.y = HEIGHT * 0.54;
-      p.vx = 0;
-      p.vy = 0;
-      e.x = 820;
-      e.y = 140;
-      e.mode = "PATROL";
-      state.collectMessage = "Caught by the shadow! Stay back!";
-      state.collectMessageTimer = 2.2;
-      hudStatus.textContent = "ACTIVE";
-      playClickSound();
+    // Reliable catch check with line-of-sight guard so walls/furniture never cause false hits
+    if (distP < e.radius + p.radius - 2 && canSeePlayer) {
+      triggerGameOver();
     }
   }
 
@@ -1116,6 +1160,8 @@
     showOverlay(GameState.LEVELS);
   });
   levelsBackBtn.addEventListener("click", returnToTitle);
+  retryBtn.addEventListener("click", startGame);
+  gameOverMenuBtn.addEventListener("click", returnToTitle);
   soundBtn.addEventListener("click", toggleSound);
   menuBtn.addEventListener("click", returnToTitle);
   levelCards.forEach((card) => {
