@@ -71,22 +71,22 @@
       { x: 654, y: 110, w: 56, h: 145, type: "shelf" },
       { x: 250, y: 340, w: 56, h: 120, type: "cabinet" },
       { x: 654, y: 340, w: 56, h: 120, type: "cabinet" },
-      // Movable / shifting obstacles on clear tracks
+      // Movable / shifting obstacles on clear tracks (wide gaps guaranteed)
       {
-        x: 415, y: 165, w: 130, h: 44, type: "table",
-        movable: true, axis: "x", base: 415, amp: 85, speed: 1.05, phase: 0,
+        x: 415, y: 165, w: 130, h: 42, type: "table",
+        movable: true, axis: "x", base: 415, amp: 90, speed: 1.35, phase: 0,
       },
       {
-        x: 415, y: 325, w: 130, h: 44, type: "crib",
-        movable: true, axis: "x", base: 415, amp: 85, speed: 1.05, phase: Math.PI,
+        x: 415, y: 325, w: 130, h: 42, type: "crib",
+        movable: true, axis: "x", base: 415, amp: 90, speed: 1.35, phase: Math.PI,
       },
       {
-        x: 115, y: 245, w: 46, h: 92, type: "chair",
-        movable: true, axis: "y", base: 245, amp: 65, speed: 1.2, phase: 0.6,
+        x: 115, y: 245, w: 46, h: 86, type: "chair",
+        movable: true, axis: "y", base: 245, amp: 68, speed: 1.45, phase: 0.6,
       },
       {
-        x: 799, y: 245, w: 46, h: 92, type: "chair",
-        movable: true, axis: "y", base: 245, amp: 65, speed: 1.2, phase: 3.7,
+        x: 799, y: 245, w: 46, h: 86, type: "chair",
+        movable: true, axis: "y", base: 245, amp: 68, speed: 1.45, phase: 3.7,
       },
     ];
   }
@@ -197,6 +197,8 @@
       detectRadius: isL1 ? 145 : isL2 ? 175 : 205,
       loseRadius: isL1 ? 200 : isL2 ? 240 : 275,
       mode: "PATROL",
+      pattern: "SWEEP",
+      patternTimer: 4.0,
       targetIndex: 3,
       switchTimer: isL1 ? 3.5 : 2.4,
       hitCooldown: 0,
@@ -568,6 +570,16 @@
       targetX = p.x;
       targetY = p.y;
       speed = e.chaseSpeed;
+      // On Level 2+, cycle subtle movement patterns for unpredictable chases
+      if (state.selectedLevel >= 2) {
+        e.patternTimer -= dt;
+        if (e.patternTimer <= 0) {
+          const patterns = ["SWEEP", "STALK", "DASH"];
+          e.pattern = patterns[(patterns.indexOf(e.pattern) + 1) % patterns.length];
+          e.patternTimer = e.pattern === "DASH" ? 1.8 : 3.2;
+        }
+        if (e.pattern === "DASH") speed *= 1.18; // still slower than player (230)
+      }
     } else {
       const wp = patrolPoints[e.targetIndex];
       targetX = wp.x;
@@ -578,15 +590,22 @@
         let next = Math.floor(Math.random() * patrolPoints.length);
         if (next === e.targetIndex) next = (next + 1) % patrolPoints.length;
         e.targetIndex = next;
-        e.switchTimer = 3.2 + Math.random() * 2.5;
+        e.switchTimer = (state.selectedLevel >= 2 ? 2.2 : 3.2) + Math.random() * 2.0;
       }
     }
 
     const dx = targetX - e.x;
     const dy = targetY - e.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const desiredVx = (dx / dist) * speed;
-    const desiredVy = (dy / dist) * speed;
+    let desiredVx = (dx / dist) * speed;
+    let desiredVy = (dy / dist) * speed;
+
+    // Add gentle perpendicular weave during SWEEP pattern on Level 2+
+    if (state.selectedLevel >= 2 && e.pattern === "SWEEP") {
+      const sway = Math.sin(e.wobble * 1.4) * 32;
+      desiredVx += (-dy / dist) * sway;
+      desiredVy += (dx / dist) * sway;
+    }
 
     // Smooth eerie steering
     const blend = 1 - Math.exp(-5.5 * dt);
