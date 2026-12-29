@@ -22,7 +22,7 @@
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
-  const FLOOR_Y = HEIGHT - 84;
+  const WALL = 40;
 
   const GameState = Object.freeze({
     TITLE: "TITLE",
@@ -33,6 +33,47 @@
 
   const keys = new Set();
 
+  // Solid top-down obstacles (walls, shelves, broken furniture)
+  const obstacles = [
+    // Upper-left shelf
+    { x: 90, y: 40, w: 170, h: 46, type: "shelf", label: "shelf" },
+    // Upper-right broken dresser/shelf
+    { x: 700, y: 40, w: 170, h: 46, type: "shelf", label: "dresser" },
+    // Center-left overturned table
+    { x: 185, y: 195, w: 135, h: 68, type: "table", angle: -0.06 },
+    // Center-right broken crib / bed frame
+    { x: 635, y: 180, w: 145, h: 90, type: "crib" },
+    // Lower-left broken chair cluster
+    { x: 155, y: 375, w: 62, h: 56, type: "chair" },
+    // Lower-center cracked crate / cabinet
+    { x: 420, y: 350, w: 120, h: 54, type: "cabinet" },
+    // Lower-right shelf unit
+    { x: 720, y: 370, w: 140, h: 48, type: "shelf" },
+  ];
+
+  // Non-blocking decorative scattered objects (keep pathways clear)
+  const debris = [
+    { x: 360, y: 145, type: "paper", rot: 0.3 },
+    { x: 560, y: 135, type: "paper", rot: -0.45 },
+    { x: 120, y: 280, type: "shards", rot: 0.2 },
+    { x: 495, y: 255, type: "cloth", rot: 0.1 },
+    { x: 310, y: 420, type: "paper", rot: -0.2 },
+    { x: 630, y: 430, type: "shards", rot: 0.7 },
+    { x: 830, y: 265, type: "book", rot: 0.4 },
+    { x: 245, y: 128, type: "book", rot: -0.35 },
+    { x: 525, y: 455, type: "book", rot: 0.15 },
+  ];
+
+  function createDollParts() {
+    return [
+      { id: "porcelain_head", label: "Porcelain Head", x: 135, y: 135, collected: false },
+      { id: "left_arm", label: "Left Arm", x: 825, y: 130, collected: false },
+      { id: "right_arm", label: "Right Arm", x: 115, y: 445, collected: false },
+      { id: "torso", label: "Torso", x: 480, y: 135, collected: false },
+      { id: "button_eye", label: "Button Eye", x: 810, y: 455, collected: false },
+    ];
+  }
+
   const state = {
     mode: GameState.TITLE,
     soundEnabled: true,
@@ -42,14 +83,15 @@
     lastTimestamp: 0,
     player: {
       x: WIDTH * 0.5,
-      y: FLOOR_Y,
+      y: HEIGHT * 0.54,
       vx: 0,
       vy: 0,
-      speed: 250,
-      radius: 24,
-      facing: 1,
+      speed: 230,
+      radius: 16,
+      facing: 0,
     },
-    dust: createDustParticles(28),
+    dollParts: createDollParts(),
+    dust: createDustParticles(30),
   };
 
   let audioCtx = null;
@@ -88,12 +130,12 @@
 
   function createDustParticles(count) {
     return Array.from({ length: count }, () => ({
-      x: Math.random() * WIDTH,
-      y: Math.random() * FLOOR_Y,
-      r: 0.8 + Math.random() * 2.2,
-      speedY: -8 - Math.random() * 14,
+      x: WALL + Math.random() * (WIDTH - WALL * 2),
+      y: WALL + Math.random() * (HEIGHT - WALL * 2),
+      r: 0.7 + Math.random() * 1.8,
+      speedY: -5 - Math.random() * 10,
       drift: Math.random() * Math.PI * 2,
-      alpha: 0.12 + Math.random() * 0.28,
+      alpha: 0.1 + Math.random() * 0.22,
     }));
   }
 
@@ -101,9 +143,10 @@
     playClickSound();
     state.mode = GameState.PLAYING;
     state.player.x = WIDTH * 0.5;
-    state.player.y = FLOOR_Y;
+    state.player.y = HEIGHT * 0.54;
     state.player.vx = 0;
     state.player.vy = 0;
+    state.dollParts = createDollParts();
     showOverlay(GameState.PLAYING);
     hudStatus.textContent = "ACTIVE";
   }
@@ -158,19 +201,38 @@
     keys.delete(event.code);
   }
 
+  function resolveCircleRect(circle, rect) {
+    const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+    const dx = circle.x - closestX;
+    const dy = circle.y - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < circle.radius * circle.radius) {
+      const dist = Math.sqrt(distSq);
+      if (dist > 0.001) {
+        const push = circle.radius - dist;
+        circle.x += (dx / dist) * push;
+        circle.y += (dy / dist) * push;
+      } else {
+        circle.y = rect.y - circle.radius;
+      }
+    }
+  }
+
   function update(dt) {
     state.time += dt;
 
     // Update ambient dust particles
     for (const p of state.dust) {
       p.y += p.speedY * dt;
-      p.x += Math.sin(state.time * 0.7 + p.drift) * 10 * dt;
-      if (p.y < -10) {
-        p.y = FLOOR_Y + 8;
-        p.x = Math.random() * WIDTH;
+      p.x += Math.sin(state.time * 0.7 + p.drift) * 8 * dt;
+      if (p.y < WALL) {
+        p.y = HEIGHT - WALL;
+        p.x = WALL + Math.random() * (WIDTH - WALL * 2);
       }
-      if (p.x < -10) p.x = WIDTH + 10;
-      if (p.x > WIDTH + 10) p.x = -10;
+      if (p.x < WALL) p.x = WIDTH - WALL;
+      if (p.x > WIDTH - WALL) p.x = WALL;
     }
 
     if (state.mode !== GameState.PLAYING) return;
@@ -195,80 +257,240 @@
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    if (moveX !== 0) {
-      p.facing = moveX > 0 ? 1 : -1;
+    if (moveX !== 0 || moveY !== 0) {
+      p.facing = Math.atan2(moveY, moveX);
     }
 
-    // Keep player inside single-screen bounds
-    const marginX = 48;
-    const minY = 120;
-    const maxY = FLOOR_Y;
-    p.x = Math.max(marginX, Math.min(WIDTH - marginX, p.x));
-    p.y = Math.max(minY, Math.min(maxY, p.y));
+    // Clamp player inside room perimeter walls
+    p.x = Math.max(WALL + p.radius, Math.min(WIDTH - WALL - p.radius, p.x));
+    p.y = Math.max(WALL + p.radius, Math.min(HEIGHT - WALL - p.radius, p.y));
+
+    // Resolve collisions with shelves and broken furniture
+    for (const obs of obstacles) {
+      resolveCircleRect(p, obs);
+    }
   }
 
   function drawBackground() {
-    // Wall backdrop gradient
-    const wallGrad = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
-    wallGrad.addColorStop(0, "#17111a");
-    wallGrad.addColorStop(0.65, "#231926");
-    wallGrad.addColorStop(1, "#18111b");
-    ctx.fillStyle = wallGrad;
-    ctx.fillRect(0, 0, WIDTH, FLOOR_Y);
+    // 1. Dark weathered wood floor
+    ctx.fillStyle = "#1d171c";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    // Subtle overhead spotlight cone
+    const plankH = 36;
+    for (let y = WALL; y < HEIGHT - WALL; y += plankH) {
+      const row = Math.floor(y / plankH);
+      ctx.fillStyle = row % 2 === 0 ? "#241c21" : "#20191e";
+      ctx.fillRect(WALL, y, WIDTH - WALL * 2, plankH - 2);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(WALL, y + plankH - 2, WIDTH - WALL * 2, 2);
+
+      // Vertical plank seams
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.lineWidth = 1.5;
+      const offset = (row % 2) * 85;
+      for (let x = WALL + offset; x < WIDTH - WALL; x += 170) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + plankH);
+        ctx.stroke();
+      }
+    }
+
+    // Subtle faded rug in center to anchor the clear main pathway
+    ctx.save();
+    ctx.fillStyle = "rgba(92, 34, 46, 0.28)";
+    ctx.strokeStyle = "rgba(241, 231, 220, 0.08)";
+    ctx.lineWidth = 2;
+    ctx.fillRect(365, 200, 230, 125);
+    ctx.strokeRect(373, 208, 214, 109);
+    ctx.restore();
+
+    // 2. Soft overhead light pool so pathways remain clearly visible
     const spotGrad = ctx.createRadialGradient(
       WIDTH * 0.5,
-      -40,
-      30,
+      HEIGHT * 0.5,
+      40,
       WIDTH * 0.5,
-      HEIGHT * 0.52,
+      HEIGHT * 0.5,
       460
     );
     spotGrad.addColorStop(0, "rgba(241, 231, 220, 0.14)");
-    spotGrad.addColorStop(0.5, "rgba(201, 74, 90, 0.05)");
-    spotGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    spotGrad.addColorStop(0.55, "rgba(201, 74, 90, 0.04)");
+    spotGrad.addColorStop(1, "rgba(0, 0, 0, 0.45)");
     ctx.fillStyle = spotGrad;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.fillRect(WALL, WALL, WIDTH - WALL * 2, HEIGHT - WALL * 2);
 
-    // Floor boards
-    const floorGrad = ctx.createLinearGradient(0, FLOOR_Y, 0, HEIGHT);
-    floorGrad.addColorStop(0, "#2a1f24");
-    floorGrad.addColorStop(1, "#140e12");
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, FLOOR_Y, WIDTH, HEIGHT - FLOOR_Y);
+    // 3. Outer abandoned room walls
+    ctx.fillStyle = "#120d13";
+    ctx.fillRect(0, 0, WIDTH, WALL);
+    ctx.fillRect(0, HEIGHT - WALL, WIDTH, WALL);
+    ctx.fillRect(0, 0, WALL, HEIGHT);
+    ctx.fillRect(WIDTH - WALL, 0, WALL, HEIGHT);
 
-    // Floor trim line
-    ctx.strokeStyle = "rgba(241, 231, 220, 0.12)";
+    // Inner wall border trim
+    ctx.strokeStyle = "#4c3b46";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(WALL, WALL, WIDTH - WALL * 2, HEIGHT - WALL * 2);
+
+    // 4. Doors
+    // Top wall: locked exit door
+    ctx.fillStyle = "#3a2520";
+    ctx.fillRect(WIDTH * 0.5 - 48, 8, 96, WALL - 8);
+    ctx.strokeStyle = "#6c4a40";
     ctx.lineWidth = 2;
+    ctx.strokeRect(WIDTH * 0.5 - 48, 8, 96, WALL - 8);
+    ctx.fillStyle = "#c94a5a";
     ctx.beginPath();
-    ctx.moveTo(0, FLOOR_Y);
-    ctx.lineTo(WIDTH, FLOOR_Y);
-    ctx.stroke();
+    ctx.arc(WIDTH * 0.5 + 32, WALL - 12, 4, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Perspective plank lines
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.32)";
-    ctx.lineWidth = 1.5;
-    for (let i = -3; i <= 3; i++) {
-      const topX = WIDTH * 0.5 + i * 110;
-      const botX = WIDTH * 0.5 + i * 195;
-      ctx.beginPath();
-      ctx.moveTo(topX, FLOOR_Y);
-      ctx.lineTo(botX, HEIGHT);
-      ctx.stroke();
+    // Left wall: ajar wooden doorway
+    ctx.fillStyle = "#2b1c1a";
+    ctx.fillRect(8, HEIGHT * 0.5 - 42, WALL - 8, 84);
+    ctx.strokeStyle = "#5c3f37";
+    ctx.strokeRect(8, HEIGHT * 0.5 - 42, WALL - 8, 84);
+
+    // 5. Scattered non-blocking debris
+    for (const d of debris) {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      if (d.type === "paper") {
+        ctx.fillStyle = "rgba(225, 212, 195, 0.35)";
+        ctx.fillRect(-10, -7, 20, 14);
+        ctx.fillStyle = "rgba(40, 30, 35, 0.3)";
+        ctx.fillRect(-7, -3, 14, 2);
+        ctx.fillRect(-7, 1, 10, 2);
+      } else if (d.type === "book") {
+        ctx.fillStyle = "#4e2a34";
+        ctx.fillRect(-11, -8, 22, 16);
+        ctx.fillStyle = "#d9c8b4";
+        ctx.fillRect(-9, -6, 18, 12);
+        ctx.fillStyle = "#4e2a34";
+        ctx.fillRect(-11, -8, 4, 16);
+      } else if (d.type === "shards") {
+        ctx.fillStyle = "rgba(190, 220, 235, 0.32)";
+        ctx.beginPath();
+        ctx.moveTo(-8, 2);
+        ctx.lineTo(0, -6);
+        ctx.lineTo(5, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(7, -3);
+        ctx.lineTo(13, 2);
+        ctx.lineTo(8, 6);
+        ctx.closePath();
+        ctx.fill();
+      } else if (d.type === "cloth") {
+        ctx.fillStyle = "rgba(130, 72, 82, 0.32)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 10, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
-    // Subtle porcelain crack motif in center background
-    ctx.save();
-    ctx.strokeStyle = "rgba(241, 231, 220, 0.045)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(WIDTH * 0.5, 42);
-    ctx.lineTo(WIDTH * 0.5 - 18, 130);
-    ctx.lineTo(WIDTH * 0.5 + 14, 210);
-    ctx.lineTo(WIDTH * 0.5 - 8, 300);
-    ctx.stroke();
-    ctx.restore();
+    // 6. Solid furniture & shelves
+    for (const obs of obstacles) {
+      // Drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.fillRect(obs.x + 5, obs.y + 6, obs.w, obs.h);
+
+      if (obs.type === "shelf") {
+        ctx.fillStyle = "#3a2926";
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = "#664d47";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        // Shelf slats
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.beginPath();
+        ctx.moveTo(obs.x + 8, obs.y + obs.h * 0.5);
+        ctx.lineTo(obs.x + obs.w - 8, obs.y + obs.h * 0.5);
+        ctx.stroke();
+      } else if (obs.type === "table") {
+        ctx.fillStyle = "#493129";
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = "#7a5648";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        // Crack line across table
+        ctx.strokeStyle = "#1d1310";
+        ctx.beginPath();
+        ctx.moveTo(obs.x + 28, obs.y);
+        ctx.lineTo(obs.x + 48, obs.y + 32);
+        ctx.lineTo(obs.x + 36, obs.y + obs.h);
+        ctx.stroke();
+      } else if (obs.type === "crib") {
+        ctx.fillStyle = "#2b2226";
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = "#6e5a5c";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        // Crib bars
+        ctx.strokeStyle = "#544548";
+        ctx.lineWidth = 2;
+        for (let bx = obs.x + 18; bx < obs.x + obs.w - 10; bx += 18) {
+          ctx.beginPath();
+          ctx.moveTo(bx, obs.y + 4);
+          ctx.lineTo(bx, obs.y + obs.h - 4);
+          ctx.stroke();
+        }
+      } else if (obs.type === "chair") {
+        ctx.fillStyle = "#432e27";
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = "#735449";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.fillStyle = "#281b18";
+        ctx.fillRect(obs.x + 6, obs.y + 6, obs.w - 12, 12);
+      } else if (obs.type === "cabinet") {
+        ctx.fillStyle = "#35262b";
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = "#5e464e";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.beginPath();
+        ctx.moveTo(obs.x + obs.w * 0.5, obs.y);
+        ctx.lineTo(obs.x + obs.w * 0.5, obs.y + obs.h);
+        ctx.stroke();
+      }
+    }
+
+    // 7. Glowing collectable doll parts (visually clear against the dark room)
+    for (const part of state.dollParts) {
+      if (part.collected) continue;
+      const pulse = 0.75 + Math.sin(state.time * 3.5 + part.x * 0.05) * 0.25;
+
+      // Highlight ring
+      const glow = ctx.createRadialGradient(part.x, part.y, 2, part.x, part.y, 24);
+      glow.addColorStop(0, `rgba(241, 231, 220, ${(0.5 * pulse).toFixed(2)})`);
+      glow.addColorStop(0.55, `rgba(201, 74, 90, ${(0.28 * pulse).toFixed(2)})`);
+      glow.addColorStop(1, "rgba(201, 74, 90, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(part.x, part.y, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Porcelain doll part icon
+      ctx.fillStyle = "#f4ebe1";
+      ctx.strokeStyle = "#c94a5a";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(part.x, part.y, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny crack detail
+      ctx.strokeStyle = "#3a232b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(part.x + 2, part.y - 5);
+      ctx.lineTo(part.x - 1, part.y);
+      ctx.lineTo(part.x + 2, part.y + 4);
+      ctx.stroke();
+    }
   }
 
   function drawDust() {
@@ -283,71 +505,51 @@
   function drawBrokenDoll() {
     const p = state.player;
     const isMoving = Math.abs(p.vx) > 1 || Math.abs(p.vy) > 1;
-    const bob = isMoving ? Math.sin(state.time * 12) * 3 : Math.sin(state.time * 2.5) * 1.5;
-    const tilt = isMoving ? (p.vx / p.speed) * 0.08 : Math.sin(state.time * 1.7) * 0.02;
+    const pulse = isMoving ? Math.sin(state.time * 12) * 1.4 : Math.sin(state.time * 2.5) * 0.6;
 
     // Ground shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, 26, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 5, 17, 13, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
-    ctx.translate(p.x, p.y - 34 + bob);
-    ctx.rotate(tilt);
+    ctx.translate(p.x, p.y + pulse);
+    ctx.rotate(p.facing);
 
-    // Dress / body
+    // Top-down shoulders / crimson dress
     ctx.fillStyle = "#8a2f3e";
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.lineTo(-22, 30);
-    ctx.lineTo(22, 30);
-    ctx.closePath();
+    ctx.ellipse(-2, 0, 11, 15, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Dress collar
-    ctx.fillStyle = "#e6dcd0";
-    ctx.beginPath();
-    ctx.ellipse(0, -8, 12, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Porcelain head
+    // Porcelain head (top-down)
     ctx.fillStyle = "#f1e7dc";
     ctx.beginPath();
-    ctx.arc(0, -28, 18, 0, Math.PI * 2);
+    ctx.arc(2, 0, 11.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crack on head
-    ctx.strokeStyle = "#3a232b";
-    ctx.lineWidth = 1.6;
+    // Hair cap
+    ctx.fillStyle = "#2b1c22";
     ctx.beginPath();
-    ctx.moveTo(6, -45);
-    ctx.lineTo(2, -37);
-    ctx.lineTo(7, -31);
-    ctx.lineTo(3, -24);
-    ctx.stroke();
-
-    // Eyes (button eye + hollow eye)
-    const eyeOffsetX = p.facing * 2;
-    ctx.fillStyle = "#1b141c";
-    ctx.beginPath();
-    ctx.arc(-6 + eyeOffsetX, -29, 3.2, 0, Math.PI * 2);
-    ctx.arc(6 + eyeOffsetX, -29, 2.2, 0, Math.PI * 2);
+    ctx.arc(-1, 0, 11, Math.PI * 0.55, Math.PI * 1.45);
     ctx.fill();
 
-    // Subtle glint in left eye
-    ctx.fillStyle = "#f1e7dc";
-    ctx.beginPath();
-    ctx.arc(-7 + eyeOffsetX, -30, 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Stitched mouth
+    // Crack on porcelain head
     ctx.strokeStyle = "#3a232b";
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-5 + eyeOffsetX, -20);
-    ctx.lineTo(5 + eyeOffsetX, -20);
+    ctx.moveTo(4, -9);
+    ctx.lineTo(1, -2);
+    ctx.lineTo(5, 4);
     ctx.stroke();
+
+    // Button eyes facing forward
+    ctx.fillStyle = "#1b141c";
+    ctx.beginPath();
+    ctx.arc(9.5, -4, 2, 0, Math.PI * 2);
+    ctx.arc(9.5, 4, 1.5, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
