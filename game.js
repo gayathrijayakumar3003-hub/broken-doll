@@ -84,6 +84,37 @@
     hudParts.textContent = `PARTS: ${count}/${state.dollParts.length}`;
   }
 
+  // Patrol waypoints positioned along clear open pathways
+  const patrolPoints = [
+    { x: 130, y: 140 },
+    { x: 480, y: 130 },
+    { x: 820, y: 140 },
+    { x: 560, y: 270 },
+    { x: 130, y: 315 },
+    { x: 350, y: 455 },
+    { x: 640, y: 455 },
+    { x: 820, y: 315 },
+  ];
+
+  function createEnemy() {
+    return {
+      x: 820,
+      y: 140,
+      vx: 0,
+      vy: 0,
+      radius: 17,
+      patrolSpeed: 88,
+      chaseSpeed: 132,
+      detectRadius: 175,
+      loseRadius: 240,
+      mode: "PATROL",
+      targetIndex: 3,
+      switchTimer: 2.5,
+      hitCooldown: 0,
+      wobble: 0,
+    };
+  }
+
   const state = {
     mode: GameState.TITLE,
     soundEnabled: true,
@@ -102,6 +133,7 @@
       walkCycle: 0,
       isMoving: false,
     },
+    enemy: createEnemy(),
     dollParts: createDollParts(),
     nearbyPart: null,
     collectMessage: "",
@@ -164,6 +196,7 @@
     state.player.dir = "down";
     state.player.walkCycle = 0;
     state.player.isMoving = false;
+    state.enemy = createEnemy();
     state.dollParts = createDollParts();
     state.nearbyPart = null;
     state.collectMessage = "";
@@ -301,6 +334,82 @@
     }
   }
 
+  function updateEnemy(dt) {
+    const e = state.enemy;
+    const p = state.player;
+    e.wobble += dt * 4.2;
+    if (e.hitCooldown > 0) e.hitCooldown = Math.max(0, e.hitCooldown - dt);
+
+    const dxP = p.x - e.x;
+    const dyP = p.y - e.y;
+    const distP = Math.hypot(dxP, dyP);
+
+    // Detect player when nearby, drop chase if player escapes
+    if (e.mode === "PATROL" && distP < e.detectRadius) {
+      e.mode = "CHASE";
+      hudStatus.textContent = "DANGER!";
+    } else if (e.mode === "CHASE" && distP > e.loseRadius) {
+      e.mode = "PATROL";
+      const count = state.dollParts.filter((item) => item.collected).length;
+      hudStatus.textContent = count === state.dollParts.length ? "COMPLETE" : "ACTIVE";
+    }
+
+    let targetX = e.x;
+    let targetY = e.y;
+    let speed = e.patrolSpeed;
+
+    if (e.mode === "CHASE") {
+      targetX = p.x;
+      targetY = p.y;
+      speed = e.chaseSpeed;
+    } else {
+      const wp = patrolPoints[e.targetIndex];
+      targetX = wp.x;
+      targetY = wp.y;
+      e.switchTimer -= dt;
+      if (Math.hypot(wp.x - e.x, wp.y - e.y) < 28 || e.switchTimer <= 0) {
+        // Pick an unpredictable next waypoint
+        let next = Math.floor(Math.random() * patrolPoints.length);
+        if (next === e.targetIndex) next = (next + 1) % patrolPoints.length;
+        e.targetIndex = next;
+        e.switchTimer = 3.2 + Math.random() * 2.5;
+      }
+    }
+
+    const dx = targetX - e.x;
+    const dy = targetY - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const desiredVx = (dx / dist) * speed;
+    const desiredVy = (dy / dist) * speed;
+
+    // Smooth eerie steering
+    const blend = 1 - Math.exp(-5.5 * dt);
+    e.vx += (desiredVx - e.vx) * blend;
+    e.vy += (desiredVy - e.vy) * blend;
+
+    e.x += e.vx * dt;
+    for (const obs of obstacles) resolveCircleRect(e, obs);
+    e.y += e.vy * dt;
+    for (const obs of obstacles) resolveCircleRect(e, obs);
+    clampPlayerToRoom(e);
+
+    // Fair catch check: knock player back to safe center with brief cooldown
+    if (distP < e.radius + p.radius - 2 && e.hitCooldown <= 0) {
+      e.hitCooldown = 2.0;
+      p.x = WIDTH * 0.5;
+      p.y = HEIGHT * 0.54;
+      p.vx = 0;
+      p.vy = 0;
+      e.x = 820;
+      e.y = 140;
+      e.mode = "PATROL";
+      state.collectMessage = "Caught by the shadow! Stay back!";
+      state.collectMessageTimer = 2.2;
+      hudStatus.textContent = "ACTIVE";
+      playClickSound();
+    }
+  }
+
   function update(dt) {
     state.time += dt;
 
@@ -387,6 +496,8 @@
       }
     }
     state.nearbyPart = closest;
+
+    updateEnemy(dt);
   }
 
   function drawBackground() {
@@ -904,10 +1015,79 @@
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
   }
 
+  function drawEnemy() {
+    const e = state.enemy;
+    const isChasing = e.mode === "CHASE";
+    const pulse = 0.7 + Math.sin(e.wobble * 1.6) * 0.3;
+
+    // Subtle detection aura when chasing
+    if (isChasing) {
+      const aura = ctx.createRadialGradient(e.x, e.y, 4, e.x, e.y, 68);
+      aura.addColorStop(0, "rgba(201, 74, 90, 0.35)");
+      aura.addColorStop(1, "rgba(201, 74, 90, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 68, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y + 10, 18, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(e.x, e.y + Math.sin(e.wobble) * 2.5);
+
+    // Tattered shadow cloak
+    ctx.fillStyle = isChasing ? "#2a0e18" : "#160d18";
+    ctx.strokeStyle = isChasing ? "#c94a5a" : "#5e3d4f";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(-17, 10);
+    ctx.lineTo(-8, 5);
+    ctx.lineTo(0, 12);
+    ctx.lineTo(8, 5);
+    ctx.lineTo(17, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Pale cracked mask head
+    ctx.fillStyle = "#dfd4c8";
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 9.5, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing eyes (dim amber when patrolling, bright crimson when chasing)
+    ctx.fillStyle = isChasing
+      ? `rgba(255, 65, 85, ${(0.8 + pulse * 0.2).toFixed(2)})`
+      : `rgba(220, 160, 100, ${(0.65 + pulse * 0.25).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(-3.5, -15, isChasing ? 2.4 : 1.9, 0, Math.PI * 2);
+    ctx.arc(3.5, -15, isChasing ? 2.4 : 1.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hollow jagged mouth
+    ctx.strokeStyle = "#1b0d12";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, -9);
+    ctx.lineTo(-1.5, -7);
+    ctx.lineTo(1.5, -9);
+    ctx.lineTo(4, -7);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawBackground();
     drawBrokenDoll();
+    drawEnemy();
     drawDust();
     drawVignette();
   }
