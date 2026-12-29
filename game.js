@@ -126,20 +126,22 @@
     { x: 820, y: 315 },
   ];
 
-  function createEnemy() {
+  function createEnemy(level = 1) {
+    const isL1 = level === 1;
+    const isL2 = level === 2;
     return {
       x: 820,
       y: 140,
       vx: 0,
       vy: 0,
       radius: 17,
-      patrolSpeed: 88,
-      chaseSpeed: 132,
-      detectRadius: 175,
-      loseRadius: 240,
+      patrolSpeed: isL1 ? 68 : isL2 ? 92 : 112,
+      chaseSpeed: isL1 ? 105 : isL2 ? 136 : 162,
+      detectRadius: isL1 ? 145 : isL2 ? 175 : 205,
+      loseRadius: isL1 ? 200 : isL2 ? 240 : 275,
       mode: "PATROL",
       targetIndex: 3,
-      switchTimer: 2.5,
+      switchTimer: isL1 ? 3.5 : 2.4,
       hitCooldown: 0,
       wobble: 0,
     };
@@ -242,7 +244,7 @@
     state.player.dir = "down";
     state.player.walkCycle = 0;
     state.player.isMoving = false;
-    state.enemy = createEnemy();
+    state.enemy = createEnemy(state.selectedLevel);
     state.dollParts = createDollParts();
     state.score = 0;
     state.timeRemaining = state.selectedLevel === 1 ? 90 : state.selectedLevel === 2 ? 75 : 60;
@@ -1170,6 +1172,28 @@
     ctx.restore();
   }
 
+  function drawLevel1Tips() {
+    if (state.mode !== GameState.PLAYING || state.selectedLevel !== 1) return;
+    const collected = state.dollParts.filter((item) => item.collected).length;
+    if (collected === state.dollParts.length) return;
+
+    const tip =
+      collected === 0
+        ? "TIP: Move with WASD / Arrows  •  Approach a glowing part & press E to collect  •  Avoid the shadow"
+        : `TIP: Great! Find the remaining ${state.dollParts.length - collected} doll parts before time runs out.`;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 12, 20, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(WIDTH * 0.5 - 300, 48, 600, 26, 6);
+    ctx.fill();
+    ctx.fillStyle = "rgba(241, 231, 220, 0.88)";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tip, WIDTH * 0.5, 65);
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawBackground();
@@ -1177,6 +1201,7 @@
     drawEnemy();
     drawDust();
     drawVignette();
+    drawLevel1Tips();
   }
 
   function loop(timestamp) {
