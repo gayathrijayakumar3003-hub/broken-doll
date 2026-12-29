@@ -17,6 +17,7 @@
   const levelCards = document.querySelectorAll(".level-card");
 
   const hudLevel = document.getElementById("hudLevel");
+  const hudParts = document.getElementById("hudParts");
   const hudStatus = document.getElementById("hudStatus");
   const selectedLevelLabel = document.getElementById("selectedLevelLabel");
 
@@ -66,12 +67,20 @@
 
   function createDollParts() {
     return [
-      { id: "porcelain_head", label: "Porcelain Head", x: 135, y: 135, collected: false },
+      { id: "head", label: "Porcelain Head", x: 130, y: 135, collected: false },
       { id: "left_arm", label: "Left Arm", x: 825, y: 130, collected: false },
-      { id: "right_arm", label: "Right Arm", x: 115, y: 445, collected: false },
-      { id: "torso", label: "Torso", x: 480, y: 135, collected: false },
-      { id: "button_eye", label: "Button Eye", x: 810, y: 455, collected: false },
+      { id: "right_arm", label: "Right Arm", x: 115, y: 315, collected: false },
+      { id: "left_leg", label: "Left Leg", x: 355, y: 455, collected: false },
+      { id: "right_leg", label: "Right Leg", x: 645, y: 315, collected: false },
+      { id: "torso", label: "Torso", x: 480, y: 125, collected: false },
+      { id: "button_eye", label: "Button Eye", x: 815, y: 455, collected: false },
     ];
+  }
+
+  function updatePartsHud() {
+    if (!hudParts) return;
+    const count = state.dollParts.filter((part) => part.collected).length;
+    hudParts.textContent = `PARTS: ${count}/${state.dollParts.length}`;
   }
 
   const state = {
@@ -152,6 +161,7 @@
     state.player.walkCycle = 0;
     state.player.isMoving = false;
     state.dollParts = createDollParts();
+    updatePartsHud();
     showOverlay(GameState.PLAYING);
     hudStatus.textContent = "ACTIVE";
   }
@@ -322,6 +332,17 @@
     // Extra relaxation pass so player never gets wedged in tight corners
     for (const obs of obstacles) resolveCircleRect(p, obs);
     clampPlayerToRoom(p);
+
+    // Collect nearby doll parts
+    for (const part of state.dollParts) {
+      if (part.collected) continue;
+      const dist = Math.hypot(p.x - part.x, p.y - part.y);
+      if (dist < p.radius + 18) {
+        part.collected = true;
+        playClickSound();
+        updatePartsHud();
+      }
+    }
   }
 
   function drawBackground() {
@@ -511,38 +532,125 @@
       }
     }
 
-    // 7. Glowing collectable doll parts (visually clear against the dark room)
+    // 7. Distinct, creepy collectable doll parts (visually clear against the dark room)
     for (const part of state.dollParts) {
       if (part.collected) continue;
-      const pulse = 0.75 + Math.sin(state.time * 3.5 + part.x * 0.05) * 0.25;
+      const pulse = 0.78 + Math.sin(state.time * 3.6 + part.x * 0.04) * 0.22;
+      const bob = Math.sin(state.time * 2.8 + part.y * 0.03) * 1.8;
 
-      // Highlight ring
-      const glow = ctx.createRadialGradient(part.x, part.y, 2, part.x, part.y, 24);
-      glow.addColorStop(0, `rgba(241, 231, 220, ${(0.5 * pulse).toFixed(2)})`);
+      // Highlight aura
+      const glow = ctx.createRadialGradient(part.x, part.y, 2, part.x, part.y, 28);
+      glow.addColorStop(0, `rgba(241, 231, 220, ${(0.45 * pulse).toFixed(2)})`);
       glow.addColorStop(0.55, `rgba(201, 74, 90, ${(0.28 * pulse).toFixed(2)})`);
       glow.addColorStop(1, "rgba(201, 74, 90, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(part.x, part.y, 24, 0, Math.PI * 2);
+      ctx.arc(part.x, part.y, 28, 0, Math.PI * 2);
       ctx.fill();
 
-      // Porcelain doll part icon
-      ctx.fillStyle = "#f4ebe1";
+      ctx.save();
+      ctx.translate(part.x, part.y + bob);
       ctx.strokeStyle = "#c94a5a";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(part.x, part.y, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.lineWidth = 1.4;
 
-      // Tiny crack detail
-      ctx.strokeStyle = "#3a232b";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(part.x + 2, part.y - 5);
-      ctx.lineTo(part.x - 1, part.y);
-      ctx.lineTo(part.x + 2, part.y + 4);
-      ctx.stroke();
+      if (part.id === "head") {
+        // Cracked porcelain doll head with hollow eye sockets
+        ctx.fillStyle = "#f1e7dc";
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#1a1014";
+        ctx.beginPath();
+        ctx.arc(-3.5, -1, 2.2, 0, Math.PI * 2);
+        ctx.arc(3.5, -1, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#3a232b";
+        ctx.beginPath();
+        ctx.moveTo(4, -8);
+        ctx.lineTo(1, -2);
+        ctx.lineTo(4, 5);
+        ctx.stroke();
+      } else if (part.id === "left_arm" || part.id === "right_arm") {
+        // Severed porcelain arm with crimson joint
+        ctx.rotate(part.id === "left_arm" ? -0.45 : 0.45);
+        ctx.fillStyle = "#eadfd4";
+        ctx.beginPath();
+        ctx.roundRect(-12, -3.5, 22, 7, 3);
+        ctx.fill();
+        ctx.stroke();
+        // Fingers stub
+        ctx.fillStyle = "#d8c8b8";
+        ctx.beginPath();
+        ctx.arc(10, 0, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        // Raw socket end
+        ctx.fillStyle = "#6e1f2c";
+        ctx.beginPath();
+        ctx.arc(-11, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (part.id === "left_leg" || part.id === "right_leg") {
+        // Broken porcelain leg with boot
+        ctx.rotate(part.id === "left_leg" ? 0.35 : -0.35);
+        ctx.fillStyle = "#eadfd4";
+        ctx.beginPath();
+        ctx.roundRect(-12, -4, 20, 8, 3);
+        ctx.fill();
+        ctx.stroke();
+        // Dark doll shoe
+        ctx.fillStyle = "#2b1b21";
+        ctx.beginPath();
+        ctx.ellipse(9, 1, 5, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Raw socket
+        ctx.fillStyle = "#6e1f2c";
+        ctx.beginPath();
+        ctx.arc(-11, 0, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (part.id === "torso") {
+        // Torn crimson dress torso with exposed stitch seam
+        ctx.fillStyle = "#8a2f3e";
+        ctx.beginPath();
+        ctx.moveTo(-7, -10);
+        ctx.lineTo(7, -10);
+        ctx.lineTo(11, 10);
+        ctx.lineTo(-11, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Center seam / crack
+        ctx.strokeStyle = "#f1e7dc";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(0, 8);
+        ctx.stroke();
+      } else if (part.id === "button_eye") {
+        // Glossy creepy stitched button eye
+        ctx.fillStyle = "#191218";
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#c94a5a";
+        ctx.beginPath();
+        ctx.arc(-2.5, -2.5, 1.5, 0, Math.PI * 2);
+        ctx.arc(2.5, -2.5, 1.5, 0, Math.PI * 2);
+        ctx.arc(-2.5, 2.5, 1.5, 0, Math.PI * 2);
+        ctx.arc(2.5, 2.5, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // Subtle label beneath uncollected part when player is reasonably close
+      const dist = Math.hypot(state.player.x - part.x, state.player.y - part.y);
+      if (dist < 130) {
+        ctx.fillStyle = "rgba(241, 231, 220, 0.88)";
+        ctx.font = "600 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(part.label, part.x, part.y + 24);
+      }
     }
   }
 
