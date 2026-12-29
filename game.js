@@ -347,7 +347,10 @@
 
   function startGame() {
     playClickSound();
+    keys.clear();
     state.mode = GameState.PLAYING;
+    state.time = 0;
+    state.lastTimestamp = 0;
     state.player.x = WIDTH * 0.5;
     state.player.y = HEIGHT * 0.54;
     state.player.vx = 0;
@@ -371,7 +374,13 @@
 
   function returnToTitle() {
     playClickSound();
+    keys.clear();
     state.mode = GameState.TITLE;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.nearbyPart = null;
+    state.collectMessage = "";
+    state.collectMessageTimer = 0;
     showOverlay(GameState.TITLE);
     hudStatus.textContent = "READY";
   }
