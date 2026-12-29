@@ -24,6 +24,7 @@
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
   const WALL = 40;
+  const INTERACT_RADIUS = 56;
 
   const GameState = Object.freeze({
     TITLE: "TITLE",
@@ -202,6 +203,13 @@
     const part = state.nearbyPart;
     if (!part || part.collected) return;
 
+    // Re-verify exact distance so items can never be collected from far away
+    const dist = Math.hypot(state.player.x - part.x, state.player.y - part.y);
+    if (dist > INTERACT_RADIUS) {
+      state.nearbyPart = null;
+      return;
+    }
+
     part.collected = true;
     state.nearbyPart = null;
     playClickSound();
@@ -369,11 +377,11 @@
 
     // Find closest uncollected doll part within interaction range
     let closest = null;
-    let closestDist = 56;
+    let closestDist = INTERACT_RADIUS;
     for (const part of state.dollParts) {
       if (part.collected) continue;
       const dist = Math.hypot(p.x - part.x, p.y - part.y);
-      if (dist < closestDist) {
+      if (dist <= closestDist) {
         closestDist = dist;
         closest = part;
       }
@@ -704,6 +712,28 @@
         ctx.textAlign = "center";
         ctx.fillText(part.label, part.x, part.y + 24);
       }
+    }
+
+    // On-screen interaction bar when near a collectable (if no toast is showing)
+    if (state.mode === GameState.PLAYING && state.nearbyPart && state.collectMessageTimer <= 0) {
+      const boxW = 300;
+      const boxH = 32;
+      const boxX = (WIDTH - boxW) * 0.5;
+      const boxY = HEIGHT - 76;
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 12, 20, 0.88)";
+      ctx.strokeStyle = "rgba(241, 231, 220, 0.35)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f1e7dc";
+      ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`Press E to collect ${state.nearbyPart.label}`, WIDTH * 0.5, boxY + 20);
+      ctx.restore();
     }
 
     // Collection toast message banner
